@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NovaBlog | 未来感在线博客</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+
+<body>
+  <div id="app" class="app-shell">
+    <div class="ambient ambient-a"></div>
+    <div class="ambient ambient-b"></div>
+    <div class="grid-overlay"></div>
+    <canvas id="particle-canvas" class="particle-canvas"></canvas>
+
+    <header class="site-header">
+      <div class="brand-block">
+        <p class="brand-kicker">Neural Publishing System</p>
+        <h1>NovaBlog</h1>
+      </div>
+      <nav class="site-nav">
+        <button v-for="view in visibleNavViews" :key="view.key" class="nav-chip"
+          :class="{ active: currentView === view.key }" @click="switchView(view.key)">
+          {{ view.label }}
+        </button>
+      </nav>
+      <div class="user-panel">
+        <template v-if="user">
+          <div class="user-menu glass-panel">
+            <div class="user-menu-trigger">
+              <div v-if="user.avatar" class="user-menu-avatar image-avatar">
+                <img :src="user.avatar" :alt="user.username">
+              </div>
+              <div v-else class="user-menu-avatar">{{ user.username.slice(0, 1).toUpperCase() }}</div>
+              <div class="user-menu-summary">
+                <span class="user-greeting">你好，{{ user.username }}</span>
+                <span class="user-menu-hint">账号菜单</span>
+              </div>
+            </div>
+            <div class="user-menu-dropdown">
+              <button class="ghost-button user-menu-button" @click="switchView('profile')">个人主页</button>
+              <button class="ghost-button user-menu-button" @click="switchAccount">切换账号</button>
+              <button class="ghost-button user-menu-button" @click="logout">退出登录</button>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <button class="ghost-button compact-login-button" @click="switchView('auth')">登录 / 注册</button>
+        </template>
+      </div>
+    </header>
+
+    <main class="main-layout">
+      <section v-if="currentView === 'home'" class="page page-home">
+        <section class="hero-panel glass-panel">
+          <div class="hero-copy">
+            <p class="eyebrow">未来写作空间</p>
+            <h2>让你的想法被更多的你看到</h2>
+            <p class="hero-text">
+              记录你想记录的一切
+            </p>
+            <div class="hero-actions">
+              <button class="primary-button" @click="switchView('posts')">浏览文章</button>
+              <button class="ghost-button" @click="switchView(user ? 'admin' : 'auth')">
+                {{ user ? '开始创作' : '开始登录' }}
+              </button>
+            </div>
+          </div>
+          <div class="hero-visual">
+            <div class="orbital-ring ring-one"></div>
+            <div class="orbital-ring ring-two"></div>
+            <div class="core-node">
+              <span>AI</span>
+            </div>
+            <div class="tech-cube" :style="cubeStyle" @pointerdown="startCubeDrag" @pointermove="handleCubeMove"
+              @mousemove="handleCubeMove" @mouseleave="resetCubeTilt">
+              <span class="cube-face face-front">Data</span>
+              <span class="cube-face face-back">Flow</span>
+              <span class="cube-face face-left">Vue</span>
+              <span class="cube-face face-right">PHP</span>
+              <span class="cube-face face-top">MySQL</span>
+              <span class="cube-face face-bottom">Blog</span>
+            </div>
+            <div class="floating-card float-card-a">Vue 3</div>
+            <div class="floating-card float-card-b">PHP API</div>
+            <div class="floating-card float-card-c">MySQL</div>
+          </div>
+        </section>
+
+        <section class="metrics-grid">
+          <article class="metric-card glass-panel" v-for="metric in metrics" :key="metric.label">
+            <p class="metric-label">{{ metric.label }}</p>
+            <strong class="metric-value">{{ metric.value }}</strong>
+            <span class="metric-note">{{ metric.note }}</span>
+          </article>
+        </section>
+
+        <section class="home-feed-section">
+          <div class="section-heading">
+            <h3>最新发布</h3>
+            <span>按发布时间排序，向下滚动浏览</span>
+          </div>
+          <div class="home-feed-list">
+            <article
+              v-for="post in posts"
+              :key="`home-${post.id}`"
+              class="home-feed-card glass-panel"
+              :class="{ 'text-only': !firstImage(post) }"
+              @click="openPost(post)"
+            >
+              <div v-if="firstImage(post)" class="home-feed-cover">
+                <img :src="firstImage(post)" :alt="post.title">
+              </div>
+              <div class="home-feed-content">
+                <div class="post-card-top">
+                  <span class="post-category">{{ getCategoryName(post.category_id) }}</span>
+                  <span class="post-date">{{ formatDate(post.created_at) }}</span>
+                </div>
+                <h3>{{ post.title }}</h3>
+                <p class="post-summary">{{ post.summary }}</p>
+                <div class="home-feed-bottom">
+                  <button class="author-link" type="button" @click.stop="openAuthor(post)">
+                    作者：{{ post.author_name || '管理员' }}
+                  </button>
+                  <div class="home-feed-stats">
+                    <span class="comment-count">{{ formatCount(post.comment_count || 0) }} 条评论</span>
+                    <span class="comment-count">{{ formatCount(post.like_count || 0) }} 次点赞</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <section v-if="currentView === 'posts'" class="page page-posts">
+        <section class="toolbar glass-panel">
+          <div class="toolbar-group">
+            <label for="search">搜索文章</label>
+            <input id="search" v-model.trim="filters.keyword" type="text" placeholder="输入标题或摘要">
+          </div>
+          <div class="toolbar-group">
+            <label for="category">分类筛选</label>
+            <select id="category" v-model="filters.categoryId">
+              <option value="">全部分类</option>
+              <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                {{ category.name }}
+              </option>
+            </select>
+          </div>
+        </section>
+
+        <section class="post-grid">
+          <article v-for="post in filteredPosts" :key="post.id" class="post-card glass-panel" @click="openPost(post)">
+            <div class="post-card-top">
+              <span class="post-category">{{ getCategoryName(post.category_id) }}</span>
+              <span class="post-date">{{ formatDate(post.created_at) }}</span>
+            </div>
+            <div v-if="firstImage(post)" class="post-cover">
+              <img :src="firstImage(post)" :alt="post.title">
+            </div>
+            <h3>{{ post.title }}</h3>
+            <p class="post-summary">{{ post.summary }}</p>
+            <div class="post-card-bottom">
+              <button class="author-link" type="button" @click.stop="openAuthor(post)">
+                作者：{{ post.author_name || '管理员' }}
+              </button>
+                <div class="post-card-actions">
+                  <span class="comment-count">{{ formatCount(post.comment_count || 0) }} 条评论</span>
+                  <button v-if="user" class="like-button" type="button" @click.stop="toggleLike(post)">
+                    {{ isLiked(post.id) ? '已点赞' : '点赞' }} {{ formatCount(post.like_count || 0) }}
+                  </button>
+                  <button v-if="user" class="collect-button" type="button" @click.stop="toggleFavorite(post)">
+                    {{ isFavorite(post.id) ? '已收藏' : '收藏' }}
+                  </button>
+                </div>
+            </div>
+          </article>
+        </section>
+
+        <p v-if="!filteredPosts.length" class="empty-state glass-panel">
+          当前没有匹配的文章，试试更换关键词或分类。
+        </p>
+      </section>
+
+      <section v-if="currentView === 'detail' && activePost" class="page page-detail">
+        <article class="post-detail glass-panel">
+          <div class="detail-meta">
+            <span>{{ getCategoryName(activePost.category_id) }}</span>
+            <span>{{ formatDate(activePost.created_at) }}</span>
+          </div>
+          <button class="author-link detail-author-link" type="button" @click="openAuthor(activePost)">
+            作者：{{ activePost.author_name || '管理员' }}
+          </button>
+          <h2>{{ activePost.title }}</h2>
+          <section class="summary-block">
+            <p class="summary-label">文章摘要</p>
+            <p class="detail-summary">{{ activePost.summary }}</p>
+          </section>
+          <section class="content-block">
+            <p class="content-label">正文内容</p>
+            <div class="detail-content rich-content" v-html="formatContent(activePost.content)"></div>
+            <div class="detail-end-actions">
+              <div class="detail-end-stats">
+                <span class="comment-count">{{ formatCount(activePost.comment_count || 0) }} 条评论</span>
+                <span class="comment-count">{{ formatCount(activePost.like_count || 0) }} 次点赞</span>
+              </div>
+              <div v-if="user" class="detail-actions">
+                <button class="like-button" type="button" @click="toggleLike(activePost)">
+                  {{ isLiked(activePost.id) ? '取消点赞' : '点赞文章' }}
+                </button>
+                <button class="collect-button" type="button" @click="toggleFavorite(activePost)">
+                  {{ isFavorite(activePost.id) ? '取消收藏' : '收藏文章' }}
+                </button>
+              </div>
+            </div>
+          </section>
+        </article>
+
+        <section class="comments-panel glass-panel">
+          <div class="section-heading">
+            <h3>评论区</h3>
+            <span>{{ comments.length }} 条留言</span>
+          </div>
+          <form class="comment-form" @submit.prevent="submitComment">
+            <div class="form-row">
+              <label for="comment-content">评论内容</label>
+              <textarea id="comment-content" v-model.trim="commentForm.content" rows="4"
+                placeholder="写下你的想法"></textarea>
+            </div>
+            <p class="editor-hint" v-if="user">将以账号“{{ user.username }}”的身份发表评论。</p>
+            <p class="editor-hint" v-else>请先登录后再发表评论。</p>
+            <p v-if="errors.comment" class="form-error">{{ errors.comment }}</p>
+            <button class="primary-button" type="submit">发布评论</button>
+          </form>
+
+          <div class="comment-list">
+            <article v-for="comment in comments" :key="comment.id" class="comment-item">
+              <div class="comment-body">
+                <div v-if="comment.user_avatar" class="comment-avatar image-avatar">
+                  <img :src="comment.user_avatar" :alt="comment.nickname">
+                </div>
+                <div v-else class="comment-avatar">{{ comment.nickname.slice(0, 1).toUpperCase() }}</div>
+                <div class="comment-main">
+                  <div class="comment-head">
+                    <div class="comment-meta">
+                      <strong>{{ comment.nickname }}</strong>
+                      <span class="comment-time">{{ formatDate(comment.created_at) }}</span>
+                    </div>
+                    <button
+                      v-if="canDeleteComment(comment)"
+                      class="text-button danger"
+                      type="button"
+                      @click="deleteComment(comment)"
+                    >
+                      删除
+                    </button>
+                  </div>
+                  <p class="comment-content-text">{{ comment.content }}</p>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <section v-if="currentView === 'auth'" class="page page-auth">
+        <section class="auth-panel glass-panel">
+          <div class="section-heading">
+            <h2>{{ authMode === 'login' ? '欢迎回来' : '创建账户' }}</h2>
+            <button class="text-button" @click="toggleAuthMode">
+              {{ authMode === 'login' ? '没有账号？去注册' : '已有账号？去登录' }}
+            </button>
+          </div>
+          <button v-if="user" class="ghost-button auth-switch-button" type="button" @click="switchAccount">
+            退出当前账号并切换登录
+          </button>
+          <form class="auth-form" @submit.prevent="submitAuth">
+            <div class="form-row">
+              <label for="username">用户名</label>
+              <input id="username" v-model.trim="authForm.username" type="text" placeholder="至少 3 个字符">
+            </div>
+            <div class="form-row">
+              <label for="password">密码</label>
+              <input id="password" v-model.trim="authForm.password" type="password" placeholder="至少 6 位">
+            </div>
+            <div class="form-row" v-if="authMode === 'register'">
+              <label for="confirm-password">确认密码</label>
+              <input id="confirm-password" v-model.trim="authForm.confirmPassword" type="password" placeholder="再次输入密码">
+            </div>
+            <p v-if="errors.auth" class="form-error">{{ errors.auth }}</p>
+            <button class="primary-button" type="submit">
+              {{ authMode === 'login' ? '登录系统' : '完成注册' }}
+            </button>
+          </form>
+        </section>
+      </section>
+
+      <section v-if="currentView === 'admin'" class="page page-admin">
+        <section class="admin-layout">
+          <article class="admin-editor glass-panel">
+            <div class="section-heading">
+              <h2>{{ postForm.id ? '编辑文章' : '发布文章' }}</h2>
+              <button v-if="postForm.id" class="text-button" @click="resetPostForm">新建文章</button>
+            </div>
+            <form class="editor-form" @submit.prevent="submitPost">
+              <div class="form-row">
+                <label for="post-title">标题</label>
+                <input id="post-title" v-model.trim="postForm.title" type="text" placeholder="输入文章标题">
+              </div>
+              <div class="form-row">
+                <label for="post-category">分类</label>
+                <select id="post-category" v-model="postForm.category_id">
+                  <option value="">请选择分类</option>
+                  <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                    {{ category.name }}
+                  </option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="post-summary">摘要</label>
+                <textarea id="post-summary" v-model.trim="postForm.summary" rows="3" placeholder="一句话概括文章"></textarea>
+              </div>
+              <div class="form-row">
+                <label for="post-content-editor">正文</label>
+                <div class="editor-hint">可直接输入文字，也可复制图片后粘贴到正文中。</div>
+                <div id="post-content-editor" ref="postEditor" class="rich-editor" contenteditable="true"
+                  @input="syncEditorContent" @paste="handleEditorPaste"></div>
+              </div>
+              <p v-if="errors.post" class="form-error">{{ errors.post }}</p>
+              <button class="primary-button" type="submit">{{ postForm.id ? '保存修改' : '发布文章' }}</button>
+            </form>
+          </article>
+
+          <article class="admin-side">
+            <section class="glass-panel category-box">
+              <div class="section-heading">
+                <h3>分类管理</h3>
+                <span>{{ canManageCategories ? '仅管理员可编辑' : '当前为只读模式' }}</span>
+              </div>
+              <form v-if="canManageCategories" class="inline-form" @submit.prevent="submitCategory">
+                <input v-model.trim="categoryForm.name" type="text" placeholder="新增分类">
+                <button class="primary-button" type="submit">添加</button>
+              </form>
+              <p v-else class="editor-hint">普通用户可使用已有分类发布文章，分类新增和删除由管理员维护。</p>
+              <p v-if="errors.category" class="form-error">{{ errors.category }}</p>
+              <div class="tag-list">
+                <button
+                  v-for="category in categories"
+                  :key="category.id"
+                  class="tag-pill"
+                  type="button"
+                  :disabled="!canManageCategories"
+                  @click="canManageCategories && removeCategory(category.id)"
+                >
+                  {{ category.name }}{{ canManageCategories ? ' ×' : '' }}
+                </button>
+              </div>
+            </section>
+
+            <section class="glass-panel admin-list">
+              <div class="section-heading">
+                <h3>{{ isAdmin ? '文章管理' : '我的文章' }}</h3>
+              </div>
+              <article v-for="post in manageablePosts" :key="post.id" class="admin-post-item">
+                <div>
+                  <strong>{{ post.title }}</strong>
+                  <p>{{ formatDate(post.created_at) }}</p>
+                </div>
+                <div class="admin-actions">
+                  <button class="text-button" @click="editPost(post)">编辑</button>
+                  <button class="text-button danger" @click="deletePost(post.id)">删除</button>
+                </div>
+              </article>
+              <p v-if="!manageablePosts.length" class="empty-profile-note">暂时还没有可管理的文章，发布第一篇试试看。</p>
+            </section>
+          </article>
+        </section>
+      </section>
+
+      <section v-if="currentView === 'profile' && user" class="page page-profile">
+        <section class="glass-panel author-panel">
+          <div class="profile-head">
+            <div v-if="user.avatar" class="profile-avatar image-avatar">
+              <img :src="user.avatar" :alt="user.username">
+            </div>
+            <div v-else class="profile-avatar">{{ user.username.slice(0, 1).toUpperCase() }}</div>
+            <div>
+              <p class="profile-kicker">Personal Console</p>
+              <h2>{{ user.username }}</h2>
+              <p class="profile-role">{{ user.bio || '这个人很懒，还没有填写个人简介。' }}</p>
+            </div>
+          </div>
+          <div class="profile-edit-bar">
+            <button class="ghost-button" type="button" @click="toggleProfileEditor">
+              {{ profileEditorOpen ? '收起编辑' : '编辑个人信息' }}
+            </button>
+          </div>
+          <form v-if="profileEditorOpen" class="bio-form" @submit.prevent="saveProfile">
+            <label for="profile-name">编辑个人信息</label>
+            <input id="profile-name" v-model.trim="profileForm.username" type="text" placeholder="输入新的昵称">
+            <input id="profile-avatar" v-model.trim="profileForm.avatar" type="text" placeholder="输入头像图片链接">
+            <textarea id="bio-input" v-model.trim="profileForm.bio" rows="4" placeholder="写一句介绍自己、兴趣或创作方向的话"></textarea>
+            <p v-if="errors.bio" class="form-error">{{ errors.bio }}</p>
+            <button class="primary-button" type="submit">保存个人信息</button>
+          </form>
+          <div class="profile-info-grid">
+            <div class="info-item">
+              <span>用户 ID</span>
+              <strong>{{ user.id }}</strong>
+            </div>
+            <div class="info-item">
+              <span>身份角色</span>
+              <strong>{{ user.role }}</strong>
+            </div>
+            <div class="info-item">
+              <span>已发布文章</span>
+              <strong>{{ userPostCount }}</strong>
+            </div>
+            <div class="info-item">
+              <span>系统分类数</span>
+              <strong>{{ categories.length }}</strong>
+            </div>
+          </div>
+          <div class="profile-actions author-actions-row">
+            <button class="primary-button" @click="switchView('admin')">{{ isAdmin ? '管理文章' : '发布文章' }}</button>
+            <button class="ghost-button" @click="switchView('posts')">浏览前台</button>
+          </div>
+        </section>
+
+        <section class="glass-panel favorites-panel">
+          <div class="section-heading">
+            <h3>我的收藏</h3>
+            <span>{{ favoritePosts.length }} 篇文章</span>
+          </div>
+          <div v-if="favoritePosts.length" class="favorite-list">
+            <article v-for="post in favoritePosts" :key="post.id" class="favorite-item">
+              <div>
+                <strong>{{ post.title }}</strong>
+                <p>{{ getCategoryName(post.category_id) }} · {{ formatDate(post.created_at) }}</p>
+              </div>
+              <div class="favorite-actions">
+                <button class="ghost-button" type="button" @click="openPost(post)">查看</button>
+                <button class="collect-button" type="button" @click="toggleFavorite(post)">移除</button>
+              </div>
+            </article>
+          </div>
+          <p v-else class="empty-profile-note">你还没有收藏文章，先去前台逛一逛吧。</p>
+        </section>
+
+        <section class="glass-panel favorites-panel">
+          <div class="section-heading">
+            <h3>我的点赞</h3>
+            <span>{{ likedPosts.length }} 篇文章</span>
+          </div>
+          <div v-if="likedPosts.length" class="favorite-list">
+            <article v-for="post in likedPosts" :key="`liked-${post.id}`" class="favorite-item">
+              <div>
+                <strong>{{ post.title }}</strong>
+                <p>{{ getCategoryName(post.category_id) }} · {{ formatDate(post.created_at) }}</p>
+              </div>
+              <div class="favorite-actions">
+                <button class="ghost-button" type="button" @click="openPost(post)">查看</button>
+                <button class="like-button" type="button" @click="toggleLike(post)">取消点赞</button>
+              </div>
+            </article>
+          </div>
+          <p v-else class="empty-profile-note">你还没有点赞文章，去给喜欢的内容点个赞吧。</p>
+        </section>
+
+        <section class="glass-panel favorites-panel">
+          <div class="section-heading">
+            <h3>我发布的文章</h3>
+            <span>{{ myPosts.length }} 篇文章</span>
+          </div>
+          <div v-if="myPosts.length" class="favorite-list">
+            <article v-for="post in myPosts" :key="post.id" class="favorite-item">
+              <div>
+                <strong>{{ post.title }}</strong>
+                <p>{{ getCategoryName(post.category_id) }} · {{ formatDate(post.created_at) }}</p>
+              </div>
+              <div class="favorite-actions">
+                <button class="ghost-button" type="button" @click="openPost(post)">查看</button>
+                <button class="collect-button" type="button" @click="editPost(post)">编辑</button>
+              </div>
+            </article>
+          </div>
+          <p v-else class="empty-profile-note">你还没有发布文章，先去后台写第一篇吧。</p>
+        </section>
+      </section>
+
+      <section v-if="currentView === 'author' && activeAuthor" class="page page-profile">
+        <section class="glass-panel author-panel">
+          <div class="profile-head">
+            <div v-if="activeAuthor.avatar" class="profile-avatar image-avatar">
+              <img :src="activeAuthor.avatar" :alt="activeAuthor.username">
+            </div>
+            <div v-else class="profile-avatar">{{ activeAuthor.username.slice(0, 1).toUpperCase() }}</div>
+            <div>
+              <p class="profile-kicker">Author Profile</p>
+              <h2>{{ activeAuthor.username }}</h2>
+              <p class="profile-role">{{ activeAuthor.bio || '这位作者暂时还没有填写个人简介。' }}</p>
+            </div>
+          </div>
+          <div class="profile-info-grid">
+            <div class="info-item">
+              <span>作者 ID</span>
+              <strong>{{ activeAuthor.id }}</strong>
+            </div>
+            <div class="info-item">
+              <span>发布文章</span>
+              <strong>{{ authorPosts.length }}</strong>
+            </div>
+            <div class="info-item">
+              <span>最近查看</span>
+              <strong>{{ lastVisitedLabel }}</strong>
+            </div>
+            <div class="info-item">
+              <span>作者身份</span>
+              <strong>{{ activeAuthor.role || 'user' }}</strong>
+            </div>
+          </div>
+          <div class="profile-actions author-actions-row">
+            <button class="ghost-button" type="button" @click="switchView('posts')">返回文章页</button>
+          </div>
+        </section>
+
+        <section class="glass-panel favorites-panel">
+          <div class="section-heading">
+            <h3>{{ activeAuthor.username }} 发布的文章</h3>
+            <span>{{ authorPosts.length }} 篇文章</span>
+          </div>
+          <div v-if="authorPosts.length" class="favorite-list">
+            <article v-for="post in authorPosts" :key="post.id" class="favorite-item">
+              <div v-if="firstImage(post)" class="favorite-cover">
+                <img :src="firstImage(post)" :alt="post.title">
+              </div>
+              <div>
+                <strong>{{ post.title }}</strong>
+                <p>{{ getCategoryName(post.category_id) }} · {{ formatDate(post.created_at) }}</p>
+              </div>
+              <div class="favorite-actions">
+                <button class="ghost-button" type="button" @click="openPost(post)">查看</button>
+              </div>
+            </article>
+          </div>
+          <p v-else class="empty-profile-note">这位作者暂时还没有发布文章。</p>
+        </section>
+      </section>
+    </main>
+
+  </div>
+
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.7.9/dist/axios.min.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+
+</html>
